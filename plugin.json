@@ -1,0 +1,18 @@
+{
+  "name": "agy-codex-sync",
+  "displayName": "反重力 ⇄ Codex 同步 (Codex Sync)",
+  "version": "1.0.0",
+  "description": "Windows 原生适配的 Antigravity ⇄ Codex 双向会话同步插件：在侧边栏可视化浏览两边历史对话，支持项目筛选、内容预览、关联记录管理，以及一键选择导入到反重力或 Codex。",
+  "author": {
+    "name": "Yalei888",
+    "url": "https://github.com/Yalei888"
+  },
+  "homepage": "https://github.com/Yalei888/agy-codex-sync",
+  "repository": "https://github.com/Yalei888/agy-codex-sync",
+  "logo": "logo.svg",
+  "suggestedPrompts": [
+    "打开反重力 ⇄ Codex 同步面板",
+    "把 Codex 最近的对话导入到反重力",
+    "把当前反重力对话导入到 Codex"
+  ]
+}

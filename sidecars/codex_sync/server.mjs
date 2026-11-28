@@ -1,0 +1,164 @@
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { SidecarApp } from 'sidecar_sdk';
+import {
+  detectDefaultCodexProvider,
+  listCodexProjects,
+  listCodexSessions,
+  readCodexMessages,
+} from './lib/codex.mjs';
+import {
+  hasConversationService,
+  listAgySessions,
+  readAgyMessages,
+} from './lib/antigravity.mjs';
+import {
+  buildHandoffPrompt,
+  importAgyToCodex,
+  importCodexToAgy,
+  readPairsStore,
+  unlinkPair,
+} from './lib/sync-engine.mjs';
+
+const execFileAsync = promisify(execFile);
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+for (const stream of [process.stdout, process.stderr]) {
+  stream?.on?.('error', (err) => {
+    if (err?.code === 'EPIPE') return;
+  });
+}
+
+const app = new SidecarApp();
+
+app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf8'));
+
+app.api('/api/overview', async (data = {}) => {
+  const includeArchived = Boolean(data.includeArchived);
+  const [agySessions, codexSessions, codexProjects] = await Promise.all([
+    listAgySessions({ includeArchived, limit: 150 }),
+    Promise.resolve(listCodexSessions({ includeArchived, limit: 150 })),
+    Promise.resolve(listCodexProjects()),
+  ]);
+  const { pairs } = readPairsStore();
+
+  const agyLinked = new Set(pairs.map((p) => p.agyId));
+  const codexLinked = new Set(pairs.map((p) => p.codexId));
+
+  return {
+    ok: true,
+    hasConversationService: hasConversationService(),
+    defaultCodexProvider: detectDefaultCodexProvider(),
+    codexProjects,
+    pairs,
+    agySessions: agySessions.map((s) => ({ ...s, linked: agyLinked.has(s.id) })),
+    codexSessions: codexSessions.map((s) => ({ ...s, linked: codexLinked.has(s.id) })),
+  };
+});
+
+app.api('/api/preview', async (data = {}) => {
+  const source = String(data.source || '').trim();
+  const id = String(data.id || '').trim();
+  if (!id) throw new Error('缺少会话 ID');
+
+  if (source === 'codex') {
+    const res = readCodexMessages(id);
+    const previewMsgs = res.messages.slice(-24);
+    const handoffText = buildHandoffPrompt({
+      sourceLabel: 'Codex',
+      targetLabel: 'Antigravity',
+      title: data.title || `Codex 会话 ${id.slice(0, 8)}`,
+      cwd: res.cwd,
+      sourcePath: res.rolloutPath,
+      messages: res.messages,
+      fromIndex: 0,
+      maxChars: 24000,
+    });
+    return {
+      ok: true,
+      source: 'codex',
+      id,
+      cwd: res.cwd,
+      filePath: res.rolloutPath,
+      totalMessages: res.messages.length,
+      messages: previewMsgs,
+      handoffText,
+    };
+  }
+
+  if (source === 'agy') {
+    const res = readAgyMessages(id);
+    const previewMsgs = res.messages.slice(-24);
+    const handoffText = buildHandoffPrompt({
+      sourceLabel: 'Antigravity',
+      targetLabel: 'Codex',
+      title: data.title || res.title,
+      cwd: res.cwd,
+      sourcePath: res.transcriptPath,
+      messages: res.messages,
+      fromIndex: 0,
+      maxChars: 24000,
+    });
+    return {
+      ok: true,
+      source: 'agy',
+      id,
+      cwd: res.cwd,
+      filePath: res.transcriptPath,
+      totalMessages: res.messages.length,
+      messages: previewMsgs,
+      handoffText,
+    };
+  }
+
+  throw new Error(`未知的 source 类型: ${source}`);
+});
+
+app.api('/api/import-to-agy', async (data = {}) => {
+  const codexId = String(data.codexId || '').trim();
+  if (!codexId) throw new Error('请选择要导入的 Codex 会话');
+  return importCodexToAgy({
+    codexId,
+    customTitle: String(data.customTitle || ''),
+    model: String(data.model || 'flash'),
+    projectId: String(data.projectId || ''),
+  });
+});
+
+app.api('/api/import-to-codex', async (data = {}) => {
+  const agyId = String(data.agyId || '').trim();
+  if (!agyId) throw new Error('请选择要导入的反重力会话');
+  return importAgyToCodex({
+    agyId,
+    customTitle: String(data.customTitle || ''),
+    targetCwd: String(data.targetCwd || ''),
+    targetProjectId: String(data.targetProjectId || ''),
+    registerInSqlite: data.registerInSqlite !== false,
+  });
+});
+
+app.api('/api/unlink', async (data = {}) => {
+  const pairId = String(data.pairId || '').trim();
+  if (!pairId) throw new Error('缺少 pairId');
+  const store = unlinkPair(pairId);
+  return { ok: true, pairs: store.pairs };
+});
+
+app.api('/api/reveal-file', async (data = {}) => {
+  const target = resolve(String(data.path || ''));
+  if (!target || !existsSync(target)) throw new Error('目标路径不存在');
+  if (process.platform === 'win32') {
+    const psCmd = 'Start-Process -FilePath explorer.exe -ArgumentList (\'/select,"\' + $env:AGY_REVEAL_PATH + \'"\')';
+    await execFileAsync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCmd], {
+      env: { ...process.env, AGY_REVEAL_PATH: target },
+      windowsHide: true,
+      timeout: 15000,
+    });
+  }
+  return { ok: true, path: target };
+});
+
+app.run();

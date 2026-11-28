@@ -1,0 +1,23 @@
+{
+  "command": "node",
+  "args": [
+    "server.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "反重力 ⇄ Codex 同步",
+  "description": "Browse Antigravity and Codex conversations side-by-side and import sessions in either direction on Windows.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "反重力 ⇄ Codex 同步",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "反重力 ⇄ Codex 同步"
+      }
+    ]
+  }
+}
