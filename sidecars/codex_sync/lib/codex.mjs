@@ -363,9 +363,11 @@ export function createCodexSession({
   const extRolloutPath = toExtendedWinPath(rolloutPath);
 
   const lines = [];
+  let ordinal = 0;
   lines.push(
     JSON.stringify({
       timestamp: isoNow,
+      ordinal: ordinal++,
       type: 'session_meta',
       payload: {
         id: threadId,
@@ -389,6 +391,7 @@ export function createCodexSession({
     lines.push(
       JSON.stringify({
         timestamp: ts,
+        ordinal: ordinal++,
         type: 'response_item',
         payload: {
           type: 'message',
@@ -406,6 +409,7 @@ export function createCodexSession({
     lines.push(
       JSON.stringify({
         timestamp: ts,
+        ordinal: ordinal++,
         type: 'event_msg',
         payload: {
           type: isUser ? 'user_message' : 'agent_message',
