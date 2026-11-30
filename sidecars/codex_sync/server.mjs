@@ -22,6 +22,7 @@ import {
   readPairsStore,
   unlinkPair,
 } from './lib/sync-engine.mjs';
+import { startCdpSidebarInjector } from './lib/cdp-sidebar.mjs';
 
 const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -161,4 +162,5 @@ app.api('/api/reveal-file', async (data = {}) => {
   return { ok: true, path: target };
 });
 
+startCdpSidebarInjector();
 app.run();
